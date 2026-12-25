@@ -1,4 +1,5 @@
 import Script from 'next/script';
+import { notFound } from 'next/navigation';
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Alexandria, Cormorant_Garamond, Manrope } from 'next/font/google';
 import '../globals.css';
@@ -38,6 +39,9 @@ export const viewport = {
 
 export async function generateMetadata({ params }) {
   const { lang } = await params;
+  if (!siteConfig.locales.includes(lang)) {
+    notFound();
+  }
   const dict = await getDictionary(lang);
   const currentUrl = getLocalizedUrl(lang);
   const imageUrl = `${getSiteUrl()}${siteConfig.ogImage}`;
@@ -113,6 +117,9 @@ export async function generateStaticParams() {
 
 export default async function LangLayout({ children, params }) {
   const { lang } = await params;
+  if (!siteConfig.locales.includes(lang)) {
+    notFound();
+  }
   const direction = lang === 'ar' ? 'rtl' : 'ltr';
 
   const organizationSchema = generateOrganizationSchema(lang, siteConfig, getSiteUrl, hasRealContactValue);
