@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev --webpack",
     "validate:blog": "node scripts/validate-blog.mjs",
+    "test:publishing": "node scripts/test-publishing-logic.mjs",
+    "test:gemini": "node --env-file-if-exists=.env.local scripts/test-gemini.mjs",
     "prebuild": "npm run validate:blog",
     "build": "next build --webpack",
     "start": "next start",

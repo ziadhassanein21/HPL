@@ -1,0 +1,2040 @@
+{
+  "id": "hplksa-blog-publishing-v1",
+  "name": "HPLKSA AI Blog Publishing (Gemini + Sheets + GitHub)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodes": [
+    {
+      "id": "f0-trigger",
+      "name": "0. Manual Test Gemini",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f0-config",
+      "name": "0. Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-gemini-model",
+              "name": "GEMINI_MODEL",
+              "value": "gemini-helium",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet-id",
+              "name": "GOOGLE_SHEET_ID",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-articles-sheet",
+              "name": "ARTICLES_SHEET_NAME",
+              "value": "Articles",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gsc-sheet",
+              "name": "GSC_SHEET_NAME",
+              "value": "GSC_Queries",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-owner",
+              "name": "GITHUB_OWNER",
+              "value": "ziadhassanein21",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-repo",
+              "name": "GITHUB_REPO",
+              "value": "HPL",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-branch",
+              "name": "GITHUB_TARGET_BRANCH",
+              "value": "test/publishing",
+              "type": "string"
+            },
+            {
+              "id": "cfg-site-url",
+              "name": "SITE_BASE_URL",
+              "value": "https://hpl-git-test-publishing-zoxz8973-4706s-projects.vercel.app",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sitemap-url",
+              "name": "SITEMAP_URL",
+              "value": "https://hplksa.com/sitemap.xml",
+              "type": "string"
+            },
+            {
+              "id": "cfg-max-attempts",
+              "name": "LIVE_CHECK_MAX_ATTEMPTS",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "cfg-wait-sec",
+              "name": "LIVE_CHECK_WAIT_SECONDS",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "cfg-vc-bypass",
+              "name": "VERCEL_PROTECTION_BYPASS_SECRET",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f0-gemini",
+      "name": "0. Call Gemini Test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.GEMINI_MODEL }}:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"contents\":[{\"parts\":[{\"text\":\"اقترح موضوع مقال عربي واحد عن قواطع حمامات HPL للمقاولين في السعودية وأعده بصيغة JSON فقط.\"}]}],\"generationConfig\":{\"responseMimeType\":\"application/json\",\"responseSchema\":{\"type\":\"OBJECT\",\"properties\":{\"keyword\":{\"type\":\"STRING\"},\"topic\":{\"type\":\"STRING\"},\"slug\":{\"type\":\"STRING\"}},\"required\":[\"keyword\",\"topic\",\"slug\"]}}}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "notes": "Set Generic Auth -> Header Auth with Name: x-goog-api-key and your Google AI Studio API key."
+    },
+    {
+      "id": "f0-parse",
+      "name": "0. Verify Structured Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst model = $('0. Workflow Config').first().json.GEMINI_MODEL;\nconst text = (resp.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');\nif (!text) {\n  throw new Error('Gemini returned empty text for model ' + model + ': ' + JSON.stringify(resp));\n}\nconst parsed = JSON.parse(text);\nif (!parsed.keyword || !parsed.topic || !parsed.slug) {\n  throw new Error('Structured output missing required fields: ' + text);\n}\nreturn [{ json: { ok: true, model, suggestion: parsed, usage: resp.usageMetadata || null } }];"
+      }
+    },
+    {
+      "id": "fa-schedule",
+      "name": "A. Weekly Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fa-manual",
+      "name": "A. Manual Suggest Topics",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fa-config",
+      "name": "A. Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        340
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-gemini-model",
+              "name": "GEMINI_MODEL",
+              "value": "gemini-helium",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet-id",
+              "name": "GOOGLE_SHEET_ID",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-articles-sheet",
+              "name": "ARTICLES_SHEET_NAME",
+              "value": "Articles",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gsc-sheet",
+              "name": "GSC_SHEET_NAME",
+              "value": "GSC_Queries",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-owner",
+              "name": "GITHUB_OWNER",
+              "value": "ziadhassanein21",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-repo",
+              "name": "GITHUB_REPO",
+              "value": "HPL",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-branch",
+              "name": "GITHUB_TARGET_BRANCH",
+              "value": "test/publishing",
+              "type": "string"
+            },
+            {
+              "id": "cfg-site-url",
+              "name": "SITE_BASE_URL",
+              "value": "https://hpl-git-test-publishing-zoxz8973-4706s-projects.vercel.app",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sitemap-url",
+              "name": "SITEMAP_URL",
+              "value": "https://hplksa.com/sitemap.xml",
+              "type": "string"
+            },
+            {
+              "id": "cfg-max-attempts",
+              "name": "LIVE_CHECK_MAX_ATTEMPTS",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "cfg-wait-sec",
+              "name": "LIVE_CHECK_WAIT_SECONDS",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "cfg-vc-bypass",
+              "name": "VERCEL_PROTECTION_BYPASS_SECRET",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fa-read-gsc",
+      "name": "A. Read GSC_Queries Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        340
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('A. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('A. Workflow Config').first().json.GSC_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fa-read-articles",
+      "name": "A. Read Articles Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        700,
+        340
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('A. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('A. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fa-fetch-sitemap",
+      "name": "A. Fetch Live Sitemap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        940,
+        340
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('A. Workflow Config').first().json.SITEMAP_URL }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "fa-build-prompt",
+      "name": "A. Build Gemini Topic Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const gscRows = $('A. Read GSC_Queries Sheet').all().map(i => i.json).slice(0, 120);\nconst articleRows = $('A. Read Articles Sheet').all().map(i => i.json);\nconst sitemapXml = String($('A. Fetch Live Sitemap').first().json.data || $('A. Fetch Live Sitemap').first().json || '');\nconst urls = [...sitemapXml.matchAll(/<loc>([^<]+)<\\/loc>/g)].map(m => m[1]);\nconst existingSheetSummary = articleRows.map(r => ({ slug: r.slug || '', keyword: r.keyword || '', status: r.status || '' }));\n\nconst promptText = [\n  'You are an SEO & B2B content strategist for NEW BASIC Company (https://hplksa.com), supplying and installing HPL / Compact Phenolic toilet partitions, lockers, shower cubicles, and wall cladding in Saudi Arabia.',\n  'Suggest EXACTLY 5 NEW, non-duplicate Arabic article topics with strong commercial/technical intent for Saudi contractors, consultants, and project owners.',\n  'Rules:',\n  '1. Never invent search volumes, CPC, or difficulty.',\n  '2. Never duplicate any existing URL, blog slug, or sheet row.',\n  '3. slug must match ^[a-z0-9-]+$ (English lowercase kebab-case).',\n  '4. Do not suggest topics that require inventing prices, warranties, or certificates.',\n  '',\n  'GSC Queries (real exported rows):',\n  JSON.stringify(gscRows),\n  '',\n  'Existing Website URLs (from sitemap.xml):',\n  JSON.stringify(urls),\n  '',\n  'Existing Articles Sheet Rows:',\n  JSON.stringify(existingSheetSummary),\n].join('\\n');\n\nreturn [{\n  json: {\n    existingSlugs: [...new Set([\n      ...articleRows.map(r => String(r.slug || '').trim().toLowerCase()).filter(Boolean),\n      ...urls.map(u => u.split('/').filter(Boolean).pop().toLowerCase()),\n    ])],\n    existingKeywords: articleRows.map(r => String(r.keyword || '').trim().toLowerCase()).filter(Boolean),\n    geminiPayload: {\n      contents: [{ parts: [{ text: promptText }] }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        responseSchema: {\n          type: 'OBJECT',\n          properties: {\n            suggestions: {\n              type: 'ARRAY',\n              items: {\n                type: 'OBJECT',\n                properties: {\n                  keyword: { type: 'STRING' },\n                  topic: { type: 'STRING' },\n                  slug: { type: 'STRING' },\n                },\n                required: ['keyword', 'topic', 'slug'],\n              },\n            },\n          },\n          required: ['suggestions'],\n        },\n      },\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "fa-call-gemini",
+      "name": "A. Call Gemini Suggest Topics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1420,
+        340
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('A. Workflow Config').first().json.GEMINI_MODEL }}:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.geminiPayload }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "notes": "Retries on 429/5xx. Attach the same x-goog-api-key Header Auth credential."
+    },
+    {
+      "id": "fa-dedupe",
+      "name": "A. Parse & Deduplicate 5 Topics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst meta = $('A. Build Gemini Topic Prompt').first().json;\nconst existingSlugs = new Set(meta.existingSlugs || []);\nconst existingKeywords = new Set(meta.existingKeywords || []);\nconst slugRe = /^[a-z0-9-]+$/;\n\nconst rawText = (resp.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');\nconst parsed = JSON.parse(rawText);\nconst list = Array.isArray(parsed.suggestions) ? parsed.suggestions : [];\n\nconst nowIso = new Date().toISOString();\nconst stamp = nowIso.replace(/[-:TZ.]/g, '').slice(0, 14);\nconst seenBatch = new Set();\nconst out = [];\n\nfor (const item of list) {\n  const slug = String(item.slug || '').trim().toLowerCase();\n  const keyword = String(item.keyword || '').trim();\n  const topic = String(item.topic || '').trim();\n  if (!keyword || !topic || !slugRe.test(slug)) continue;\n  if (existingSlugs.has(slug) || seenBatch.has(slug)) continue;\n  if (existingKeywords.has(keyword.toLowerCase())) continue;\n  seenBatch.add(slug);\n  out.push({\n    json: {\n      id: 'ART-' + stamp + '-' + String(out.length + 1),\n      keyword,\n      topic,\n      slug,\n      status: 'suggested',\n      draft_title: '',\n      description: '',\n      body: '',\n      url: '',\n      published_at: '',\n      error: '',\n    },\n  });\n  if (out.length >= 5) break;\n}\n\nif (out.length === 0) {\n  throw new Error('Gemini returned zero valid non-duplicate topic suggestions.');\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "fa-append-sheet",
+      "name": "A. Append Suggested Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1900,
+        340
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('A. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('A. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fb-schedule",
+      "name": "B. Poll Selected (15 min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        680
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fb-manual",
+      "name": "B. Manual Draft Selected",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        840
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fb-config",
+      "name": "B. Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        760
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-gemini-model",
+              "name": "GEMINI_MODEL",
+              "value": "gemini-helium",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet-id",
+              "name": "GOOGLE_SHEET_ID",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-articles-sheet",
+              "name": "ARTICLES_SHEET_NAME",
+              "value": "Articles",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gsc-sheet",
+              "name": "GSC_SHEET_NAME",
+              "value": "GSC_Queries",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-owner",
+              "name": "GITHUB_OWNER",
+              "value": "ziadhassanein21",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-repo",
+              "name": "GITHUB_REPO",
+              "value": "HPL",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-branch",
+              "name": "GITHUB_TARGET_BRANCH",
+              "value": "test/publishing",
+              "type": "string"
+            },
+            {
+              "id": "cfg-site-url",
+              "name": "SITE_BASE_URL",
+              "value": "https://hpl-git-test-publishing-zoxz8973-4706s-projects.vercel.app",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sitemap-url",
+              "name": "SITEMAP_URL",
+              "value": "https://hplksa.com/sitemap.xml",
+              "type": "string"
+            },
+            {
+              "id": "cfg-max-attempts",
+              "name": "LIVE_CHECK_MAX_ATTEMPTS",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "cfg-wait-sec",
+              "name": "LIVE_CHECK_WAIT_SECONDS",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "cfg-vc-bypass",
+              "name": "VERCEL_PROTECTION_BYPASS_SECRET",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fb-read-sheet",
+      "name": "B. Read Articles Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        760
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('B. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('B. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fb-filter",
+      "name": "B. Filter status = selected",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-selected",
+              "leftValue": "={{ String($json.status || \"\").trim() }}",
+              "rightValue": "selected",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fb-batch",
+      "name": "B. Process One by One",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        940,
+        760
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "fb-get-facts",
+      "name": "B. Fetch company-facts.md",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        760
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('B. Workflow Config').first().json.GITHUB_OWNER }}/{{ $('B. Workflow Config').first().json.GITHUB_REPO }}/contents/company-facts.md?ref={{ $('B. Workflow Config').first().json.GITHUB_TARGET_BRANCH }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "Attach GitHub Fine-Grained PAT Header Auth (Authorization: Bearer <token>, Contents: Read & write on HPL repo only)."
+    },
+    {
+      "id": "fb-build-prompt",
+      "name": "B. Build Write Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1420,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const row = $('B. Process One by One').first().json;\nconst ghResp = $input.first().json;\nconst b64 = String(ghResp.content || '').replace(/\\s+/g, '');\nconst companyFacts = Buffer.from(b64, 'base64').toString('utf8');\n\nconst allowedPaths = [\"/ar\",\"/ar/blog\",\"/ar/hpl-bathroom-partitions-ksa\",\"/ar/hpl-lockers-ksa\",\"/ar/hpl-shower-cubicles-ksa\",\"/ar/phenolic-compact-laminate-ksa\",\"/ar/hpl-prices-saudi-arabia-2026\",\"/ar/what-is-hpl-compact-phenolic-guide\",\"/ar/hpl-vs-mdf-vs-marble-comparison-ksa\",\"/ar/hpl-exterior-cladding-wall-lining-ksa\",\"/ar/hpl-technical-specifications-submittals-ksa\",\"/ar/hpl-vs-mdf-comparison-ksa\",\"/ar/hpl-cleaning-maintenance-guide-ksa\",\"/ar/difference-between-formica-and-hpl-phenolic\",\"/ar/hpl-partitions-schools-ksa\",\"/ar/hpl-lockers-gyms-ksa\",\"/ar/hpl-partitions-malls-ksa\",\"/ar/hpl-partitions-hospitals-ksa\",\"/ar/hpl-partitions-offices-ksa\",\"/ar/hpl-partitions-mosques-ksa\",\"/ar/blog/hpl-vs-mdf-vs-pvc\",\"/ar/blog/hpl-lockers-gyms-ksa\",\"/ar/blog/why-full-height-hpl-partitions\",\"/ar/blog/hpl-vs-ceramic-tiles-wall-cladding\",\"/ar/blog/how-to-choose-hpl-partition-hardware\",\"/ar/blog/antibacterial-hpl-healthcare-facilities\"];\n\nconst promptText = [\n  'You are a senior technical Arabic content writer for NEW BASIC Company (https://hplksa.com), Saudi Arabia.',\n  'Write ONE complete Arabic B2B article (800-1200 words) for Saudi contractors, consultants, and project owners.',\n  'Strict rules:',\n  '1. Use ONLY the verified facts in company-facts.md below. Zero invented prices, warranty years, certificates, EN/ISO standards, project names, or statistics.',\n  '2. Wherever a useful fact is missing from company-facts.md, write the literal marker [تحتاج تأكيد].',\n  '3. Pure Markdown ONLY in body (## and ### headings, lists, tables). ZERO raw HTML tags. Do NOT put # H1 or YAML front matter in body.',\n  '4. Include a short FAQ section (## الأسئلة الشائعة) with 3-4 concise Q&As and a clear CTA section linking to /ar#contact.',\n  '5. Internal links must ONLY use URLs from the allowed list below.',\n  '',\n  'Target keyword: ' + String(row.keyword || ''),\n  'Topic angle: ' + String(row.topic || ''),\n  'Slug: ' + String(row.slug || ''),\n  '',\n  'Allowed internal URLs:',\n  JSON.stringify(allowedPaths),\n  '',\n  'company-facts.md:',\n  companyFacts,\n].join('\\n');\n\nreturn [{\n  json: {\n    row,\n    geminiPayload: {\n      contents: [{ parts: [{ text: promptText }] }],\n      generationConfig: {\n        responseMimeType: 'application/json',\n        responseSchema: {\n          type: 'OBJECT',\n          properties: {\n            draft_title: { type: 'STRING' },\n            description: { type: 'STRING' },\n            body: { type: 'STRING' },\n          },\n          required: ['draft_title', 'description', 'body'],\n        },\n      },\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "fb-call-gemini",
+      "name": "B. Call Gemini Draft Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1660,
+        760
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('B. Workflow Config').first().json.GEMINI_MODEL }}:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.geminiPayload }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "notes": "Retries up to 4 times on 429/5xx. Attach x-goog-api-key Header Auth credential."
+    },
+    {
+      "id": "fb-parse-draft",
+      "name": "B. Prepare Drafted or Failed Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        760
+      ],
+      "parameters": {
+        "jsCode": "const row = $('B. Process One by One').first().json;\nconst resp = $input.first().json;\n\nif (resp.error) {\n  const errMsg = typeof resp.error === 'string' ? resp.error : (resp.error.message || JSON.stringify(resp.error));\n  return [{ json: { id: row.id, status: 'failed', error: 'Gemini draft failed: ' + errMsg.slice(0, 450) } }];\n}\n\ntry {\n  const rawText = (resp.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');\n  if (!rawText) {\n    throw new Error('Empty response from Gemini.');\n  }\n  const parsed = JSON.parse(rawText);\n  const title = String(parsed.draft_title || '').trim();\n  const description = String(parsed.description || '').trim();\n  const body = String(parsed.body || '').replace(/\\r\\n/g, '\\n').trim();\n  if (!title || !description || !body) {\n    throw new Error('Draft missing draft_title, description, or body.');\n  }\n  return [{\n    json: {\n      id: row.id,\n      status: 'drafted',\n      draft_title: title,\n      description,\n      body,\n      error: '',\n    },\n  }];\n} catch (err) {\n  return [{ json: { id: row.id, status: 'failed', error: 'Draft parse error: ' + err.message } }];\n}"
+      }
+    },
+    {
+      "id": "fb-update-sheet",
+      "name": "B. Update Sheet Draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2140,
+        760
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('B. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('B. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Connect your Google Sheets OAuth2 credential inside n8n UI."
+    },
+    {
+      "id": "fc-schedule",
+      "name": "C. Poll Approved (15 min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        1140
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fc-manual",
+      "name": "C. Manual Publish Approved",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        1300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fc-config",
+      "name": "C. Workflow Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        1220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-gemini-model",
+              "name": "GEMINI_MODEL",
+              "value": "gemini-helium",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet-id",
+              "name": "GOOGLE_SHEET_ID",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-articles-sheet",
+              "name": "ARTICLES_SHEET_NAME",
+              "value": "Articles",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gsc-sheet",
+              "name": "GSC_SHEET_NAME",
+              "value": "GSC_Queries",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-owner",
+              "name": "GITHUB_OWNER",
+              "value": "ziadhassanein21",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-repo",
+              "name": "GITHUB_REPO",
+              "value": "HPL",
+              "type": "string"
+            },
+            {
+              "id": "cfg-gh-branch",
+              "name": "GITHUB_TARGET_BRANCH",
+              "value": "test/publishing",
+              "type": "string"
+            },
+            {
+              "id": "cfg-site-url",
+              "name": "SITE_BASE_URL",
+              "value": "https://hpl-git-test-publishing-zoxz8973-4706s-projects.vercel.app",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sitemap-url",
+              "name": "SITEMAP_URL",
+              "value": "https://hplksa.com/sitemap.xml",
+              "type": "string"
+            },
+            {
+              "id": "cfg-max-attempts",
+              "name": "LIVE_CHECK_MAX_ATTEMPTS",
+              "value": 8,
+              "type": "number"
+            },
+            {
+              "id": "cfg-wait-sec",
+              "name": "LIVE_CHECK_WAIT_SECONDS",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "cfg-vc-bypass",
+              "name": "VERCEL_PROTECTION_BYPASS_SECRET",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-read-sheet",
+      "name": "C. Read Articles Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        1220
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-filter",
+      "name": "C. Filter status = approved",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        1220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-approved",
+              "leftValue": "={{ String($json.status || \"\").trim() }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-batch",
+      "name": "C. Process One by One",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        940,
+        1220
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-mark-publishing-prep",
+      "name": "C. Prep Lock publishing",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1180,
+        1220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "lock-id",
+              "name": "id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "lock-status",
+              "name": "status",
+              "value": "publishing",
+              "type": "string"
+            },
+            {
+              "id": "lock-error",
+              "name": "error",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-mark-publishing",
+      "name": "C. Set status = publishing",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1420,
+        1220
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Connect your Google Sheets OAuth2 credential inside n8n UI."
+    },
+    {
+      "id": "fc-validate",
+      "name": "C. Validate & Build Markdown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        1220
+      ],
+      "parameters": {
+        "jsCode": "const row = $('C. Process One by One').first().json;\nconst marker = '[تحتاج تأكيد]';\nconst slugRe = /^[a-z0-9-]+$/;\nconst htmlRe = /<\\/?[a-zA-Z][a-zA-Z0-9-]*(?:\\s[^<>]*?)?>/;\nconst linkRe = /\\[[^\\]]+\\]\\(([^)\\s]+)\\)/g;\nconst allowedPaths = new Set([\"/ar\",\"/ar/blog\",\"/ar/hpl-bathroom-partitions-ksa\",\"/ar/hpl-lockers-ksa\",\"/ar/hpl-shower-cubicles-ksa\",\"/ar/phenolic-compact-laminate-ksa\",\"/ar/hpl-prices-saudi-arabia-2026\",\"/ar/what-is-hpl-compact-phenolic-guide\",\"/ar/hpl-vs-mdf-vs-marble-comparison-ksa\",\"/ar/hpl-exterior-cladding-wall-lining-ksa\",\"/ar/hpl-technical-specifications-submittals-ksa\",\"/ar/hpl-vs-mdf-comparison-ksa\",\"/ar/hpl-cleaning-maintenance-guide-ksa\",\"/ar/difference-between-formica-and-hpl-phenolic\",\"/ar/hpl-partitions-schools-ksa\",\"/ar/hpl-lockers-gyms-ksa\",\"/ar/hpl-partitions-malls-ksa\",\"/ar/hpl-partitions-hospitals-ksa\",\"/ar/hpl-partitions-offices-ksa\",\"/ar/hpl-partitions-mosques-ksa\",\"/ar/blog/hpl-vs-mdf-vs-pvc\",\"/ar/blog/hpl-lockers-gyms-ksa\",\"/ar/blog/why-full-height-hpl-partitions\",\"/ar/blog/hpl-vs-ceramic-tiles-wall-cladding\",\"/ar/blog/how-to-choose-hpl-partition-hardware\",\"/ar/blog/antibacterial-hpl-healthcare-facilities\"]);\n\nfunction fail(msg) {\n  return [{ json: { ok: false, id: row.id, slug: String(row.slug || '').trim(), status: 'failed', error: msg } }];\n}\n\nif (String(row.status || '').trim() !== 'approved') {\n  return fail('Refusing to publish: status must be \"approved\".');\n}\n\nfor (const field of ['id', 'keyword', 'slug', 'draft_title', 'description', 'body']) {\n  if (!String(row[field] || '').trim()) {\n    return fail('Missing required field \"' + field + '\".');\n  }\n}\n\nconst slug = String(row.slug).trim();\nif (!slugRe.test(slug)) {\n  return fail('Invalid slug \"' + slug + '\". Must match ^[a-z0-9-]+$.');\n}\n\nconst title = String(row.draft_title).trim();\nconst description = String(row.description).trim();\nconst keyword = String(row.keyword).trim();\nconst body = String(row.body).replace(/\\r\\n/g, '\\n').trim();\n\nif (title.includes(marker) || description.includes(marker) || body.includes(marker)) {\n  return fail('Publishing blocked: unresolved marker \"' + marker + '\" found.');\n}\n\nconst bodyWithoutCode = body\n  .replace(/\\`\\`\\`[\\s\\S]*?\\`\\`\\`/g, '')\n  .replace(/~~~[\\s\\S]*?~~~/g, '')\n  .replace(/\\`[^\\`\\n]+\\`/g, '');\n\nconst htmlMatch = bodyWithoutCode.match(htmlRe);\nif (htmlMatch) {\n  return fail('Raw HTML tag \"' + htmlMatch[0] + '\" is not allowed.');\n}\n\nfor (const m of bodyWithoutCode.matchAll(linkRe)) {\n  const href = m[1].trim();\n  if (href.startsWith('/ar') || href.startsWith('/en')) {\n    const clean = href.split('#')[0].split('?')[0].replace(/\\/$/, '') || '/';\n    if (!allowedPaths.has(clean)) {\n      return fail('Unverified internal link \"' + href + '\".');\n    }\n  }\n}\n\nconst dateIso = new Date().toISOString();\nconst markdown = [\n  '---',\n  'title: ' + JSON.stringify(title),\n  'description: ' + JSON.stringify(description),\n  'date: ' + JSON.stringify(dateIso),\n  'keyword: ' + JSON.stringify(keyword),\n  '---',\n  '',\n  body,\n  '',\n].join('\\n');\n\nconst base64Content = Buffer.from(markdown, 'utf8').toString('base64');\n\nreturn [{\n  json: {\n    ok: true,\n    id: String(row.id).trim(),\n    slug,\n    title,\n    description,\n    keyword,\n    body,\n    dateIso,\n    filePath: 'content/blog/ar/' + slug + '.md',\n    base64Content,\n    attempt: 0,\n  },\n}];"
+      }
+    },
+    {
+      "id": "fc-if-valid",
+      "name": "C. Is Row Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1900,
+        1220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-gh-check",
+      "name": "C. Check Existing GitHub File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2140,
+        1140
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/{{ $('C. Workflow Config').first().json.GITHUB_OWNER }}/{{ $('C. Workflow Config').first().json.GITHUB_REPO }}/contents/{{ $json.filePath }}?ref={{ $('C. Workflow Config').first().json.GITHUB_TARGET_BRANCH }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "notes": "Returns 404 (new file) or 200 (existing file for idempotent retry vs duplicate check)."
+    },
+    {
+      "id": "fc-decide-action",
+      "name": "C. Decide Commit vs Skip vs Fail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2380,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "const pkg = $('C. Validate & Build Markdown').first().json;\nconst resp = $input.first().json;\nconst statusCode = Number(resp.statusCode || 0);\n\nfunction parseFrontMatterField(raw, field) {\n  const match = raw.match(/^---\\n([\\s\\S]*?)\\n---\\n([\\s\\S]*)$/);\n  if (!match) return { found: false, value: '', body: '' };\n  const fm = match[1];\n  const body = match[2].replace(/\\r\\n/g, '\\n').trim();\n  const lineMatch = fm.match(new RegExp('^' + field + ':\\\\s*(.*)$', 'm'));\n  if (!lineMatch) return { found: true, value: '', body };\n  const rawVal = lineMatch[1].trim();\n  try {\n    if (rawVal.startsWith('\"') && rawVal.endsWith('\"')) {\n      return { found: true, value: JSON.parse(rawVal), body };\n    }\n  } catch {}\n  return { found: true, value: rawVal.replace(/^'|'$/g, ''), body };\n}\n\nif (statusCode === 404) {\n  return [{ json: { ...pkg, action: 'commit' } }];\n}\n\nif (statusCode === 200) {\n  const b64 = String(resp.body?.content || '').replace(/\\s+/g, '');\n  const existingRaw = Buffer.from(b64, 'base64').toString('utf8').replace(/\\r\\n/g, '\\n');\n  const titleParsed = parseFrontMatterField(existingRaw, 'title');\n  const descParsed = parseFrontMatterField(existingRaw, 'description');\n  const kwParsed = parseFrontMatterField(existingRaw, 'keyword');\n\n  const isSameArticle =\n    titleParsed.found &&\n    titleParsed.value.trim() === pkg.title &&\n    descParsed.value.trim() === pkg.description &&\n    kwParsed.value.trim() === pkg.keyword &&\n    titleParsed.body === pkg.body;\n\n  if (isSameArticle) {\n    return [{ json: { ...pkg, action: 'skip_commit', attempt: 0 } }];\n  }\n\n  return [{\n    json: {\n      id: pkg.id,\n      action: 'fail',\n      status: 'failed',\n      error: 'Duplicate slug: ' + pkg.filePath + ' already exists with different content. Refusing to overwrite.',\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    id: pkg.id,\n    action: 'fail',\n    status: 'failed',\n    error: 'Unexpected GitHub API status ' + statusCode + ' while checking ' + pkg.filePath,\n  },\n}];"
+      }
+    },
+    {
+      "id": "fc-route-action",
+      "name": "C. Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2620,
+        1140
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "commit",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "act-commit",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "commit",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "skip_commit",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "act-skip",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "skip_commit",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "fail",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "act-fail",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "fail",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-gh-commit",
+      "name": "C. Commit Markdown to GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2880,
+        1020
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.github.com/repos/{{ $('C. Workflow Config').first().json.GITHUB_OWNER }}/{{ $('C. Workflow Config').first().json.GITHUB_REPO }}/contents/{{ $json.filePath }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { message: 'feat(blog): publish ' + $json.slug, content: $json.base64Content, branch: $('C. Workflow Config').first().json.GITHUB_TARGET_BRANCH } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "Commits to GITHUB_TARGET_BRANCH only (defaults to test/publishing, never main)."
+    },
+    {
+      "id": "fc-after-commit",
+      "name": "C. Check Commit Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        1020
+      ],
+      "parameters": {
+        "jsCode": "const pkg = $('C. Validate & Build Markdown').first().json;\nconst resp = $input.first().json;\nif (resp.error || !resp.content?.sha) {\n  const msg = resp.error?.message || resp.message || JSON.stringify(resp);\n  return [{ json: { id: pkg.id, status: 'failed', verifyState: 'fail', error: 'GitHub commit failed: ' + String(msg).slice(0, 400) } }];\n}\nreturn [{ json: { ...pkg, attempt: 0, verifyState: 'poll' } }];"
+      }
+    },
+    {
+      "id": "fc-if-committed",
+      "name": "C. Commit Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        1020
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-committed",
+              "leftValue": "={{ $json.verifyState }}",
+              "rightValue": "poll",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-wait",
+      "name": "C. Wait Before Live Check",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3600,
+        1140
+      ],
+      "parameters": {
+        "amount": "={{ $('C. Workflow Config').first().json.LIVE_CHECK_WAIT_SECONDS }}",
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "fc-live-check",
+      "name": "C. GET Live Article URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3840,
+        1140
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('C. Workflow Config').first().json.SITE_BASE_URL.replace(/\\/$/, '') + '/ar/blog/' + $('C. Validate & Build Markdown').first().json.slug }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-vercel-protection-bypass",
+              "value": "={{ $('C. Workflow Config').first().json.VERCEL_PROTECTION_BYPASS_SECRET }}"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "notes": "Does NOT follow redirects so Vercel SSO login pages are never mistaken for HTTP 200."
+    },
+    {
+      "id": "fc-eval-live",
+      "name": "C. Evaluate Live Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "const pkg = $('C. Validate & Build Markdown').first().json;\nconst cfg = $('C. Workflow Config').first().json;\nconst prevAttempt = Number($('C. Wait Before Live Check').first().json.attempt || 0) + 1;\nconst resp = $input.first().json;\nconst statusCode = Number(resp.statusCode || 0);\nconst location = String(resp.headers?.location || resp.headers?.Location || '');\nconst body = String(resp.body || '');\nconst liveUrl = String(cfg.SITE_BASE_URL).replace(/\\/$/, '') + '/ar/blog/' + pkg.slug;\n\nif (statusCode === 200 && body.includes('<article')) {\n  return [{\n    json: {\n      verifyState: 'published',\n      id: pkg.id,\n      status: 'published',\n      url: liveUrl,\n      published_at: new Date().toISOString(),\n      error: '',\n    },\n  }];\n}\n\nif ([302, 401, 403].includes(statusCode) && /vercel\\.com\\/sso-api|login/i.test(location + ' ' + body)) {\n  return [{\n    json: {\n      verifyState: 'fail',\n      id: pkg.id,\n      status: 'failed',\n      error: 'Live URL returned HTTP ' + statusCode + ' (Vercel Deployment Protection SSO). Add VERCEL_PROTECTION_BYPASS_SECRET or test on public domain.',\n    },\n  }];\n}\n\nconst maxAttempts = Number(cfg.LIVE_CHECK_MAX_ATTEMPTS || 8);\nif (prevAttempt < maxAttempts) {\n  return [{\n    json: {\n      ...pkg,\n      attempt: prevAttempt,\n      verifyState: 'retry',\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    verifyState: 'fail',\n    id: pkg.id,\n    status: 'failed',\n    error: 'Live URL check timed out after ' + prevAttempt + ' attempts (last HTTP ' + statusCode + '). Safe to retry by setting status=approved.',\n  },\n}];"
+      }
+    },
+    {
+      "id": "fc-route-live",
+      "name": "C. Route Live Result",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4320,
+        1140
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "published",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "lv-pub",
+                    "leftValue": "={{ $json.verifyState }}",
+                    "rightValue": "published",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "retry",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "lv-retry",
+                    "leftValue": "={{ $json.verifyState }}",
+                    "rightValue": "retry",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "fail",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "lv-fail",
+                    "leftValue": "={{ $json.verifyState }}",
+                    "rightValue": "fail",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fc-update-published",
+      "name": "C. Mark Published",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4580,
+        1020
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Connect your Google Sheets OAuth2 credential inside n8n UI."
+    },
+    {
+      "id": "fc-update-failed",
+      "name": "C. Mark Failed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4580,
+        1340
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('C. Workflow Config').first().json.ARTICLES_SHEET_NAME }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Connect your Google Sheets OAuth2 credential inside n8n UI."
+    }
+  ],
+  "connections": {
+    "0. Manual Test Gemini": {
+      "main": [
+        [
+          {
+            "node": "0. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "0. Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "0. Call Gemini Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "0. Call Gemini Test": {
+      "main": [
+        [
+          {
+            "node": "0. Verify Structured Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Weekly Trigger": {
+      "main": [
+        [
+          {
+            "node": "A. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Manual Suggest Topics": {
+      "main": [
+        [
+          {
+            "node": "A. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "A. Read GSC_Queries Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Read GSC_Queries Sheet": {
+      "main": [
+        [
+          {
+            "node": "A. Read Articles Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Read Articles Sheet": {
+      "main": [
+        [
+          {
+            "node": "A. Fetch Live Sitemap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Fetch Live Sitemap": {
+      "main": [
+        [
+          {
+            "node": "A. Build Gemini Topic Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Build Gemini Topic Prompt": {
+      "main": [
+        [
+          {
+            "node": "A. Call Gemini Suggest Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Call Gemini Suggest Topics": {
+      "main": [
+        [
+          {
+            "node": "A. Parse & Deduplicate 5 Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A. Parse & Deduplicate 5 Topics": {
+      "main": [
+        [
+          {
+            "node": "A. Append Suggested Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Poll Selected (15 min)": {
+      "main": [
+        [
+          {
+            "node": "B. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Manual Draft Selected": {
+      "main": [
+        [
+          {
+            "node": "B. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "B. Read Articles Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Read Articles Sheet": {
+      "main": [
+        [
+          {
+            "node": "B. Filter status = selected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Filter status = selected": {
+      "main": [
+        [
+          {
+            "node": "B. Process One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Process One by One": {
+      "main": [
+        [],
+        [
+          {
+            "node": "B. Fetch company-facts.md",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Fetch company-facts.md": {
+      "main": [
+        [
+          {
+            "node": "B. Build Write Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Build Write Prompt": {
+      "main": [
+        [
+          {
+            "node": "B. Call Gemini Draft Article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Call Gemini Draft Article": {
+      "main": [
+        [
+          {
+            "node": "B. Prepare Drafted or Failed Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Prepare Drafted or Failed Row": {
+      "main": [
+        [
+          {
+            "node": "B. Update Sheet Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B. Update Sheet Draft": {
+      "main": [
+        [
+          {
+            "node": "B. Process One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Poll Approved (15 min)": {
+      "main": [
+        [
+          {
+            "node": "C. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Manual Publish Approved": {
+      "main": [
+        [
+          {
+            "node": "C. Workflow Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Workflow Config": {
+      "main": [
+        [
+          {
+            "node": "C. Read Articles Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Read Articles Sheet": {
+      "main": [
+        [
+          {
+            "node": "C. Filter status = approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Filter status = approved": {
+      "main": [
+        [
+          {
+            "node": "C. Process One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Process One by One": {
+      "main": [
+        [],
+        [
+          {
+            "node": "C. Prep Lock publishing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Prep Lock publishing": {
+      "main": [
+        [
+          {
+            "node": "C. Set status = publishing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Set status = publishing": {
+      "main": [
+        [
+          {
+            "node": "C. Validate & Build Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Validate & Build Markdown": {
+      "main": [
+        [
+          {
+            "node": "C. Is Row Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Is Row Valid?": {
+      "main": [
+        [
+          {
+            "node": "C. Check Existing GitHub File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C. Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Check Existing GitHub File": {
+      "main": [
+        [
+          {
+            "node": "C. Decide Commit vs Skip vs Fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Decide Commit vs Skip vs Fail": {
+      "main": [
+        [
+          {
+            "node": "C. Route Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Route Action": {
+      "main": [
+        [
+          {
+            "node": "C. Commit Markdown to GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C. Wait Before Live Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C. Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Commit Markdown to GitHub": {
+      "main": [
+        [
+          {
+            "node": "C. Check Commit Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Check Commit Result": {
+      "main": [
+        [
+          {
+            "node": "C. Commit Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Commit Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "C. Wait Before Live Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C. Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Wait Before Live Check": {
+      "main": [
+        [
+          {
+            "node": "C. GET Live Article URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. GET Live Article URL": {
+      "main": [
+        [
+          {
+            "node": "C. Evaluate Live Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Evaluate Live Check": {
+      "main": [
+        [
+          {
+            "node": "C. Route Live Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Route Live Result": {
+      "main": [
+        [
+          {
+            "node": "C. Mark Published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C. Wait Before Live Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "C. Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Mark Published": {
+      "main": [
+        [
+          {
+            "node": "C. Process One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "C. Mark Failed": {
+      "main": [
+        [
+          {
+            "node": "C. Process One by One",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "tags": []
+}
