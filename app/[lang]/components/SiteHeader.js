@@ -6,7 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import ThemeToggle from './ThemeToggle';
 
-export default function SiteHeader({ dict, lang }) {
+export default function SiteHeader({ dict, lang, langSwitchHref }) {
   const router = useRouter();
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
@@ -34,6 +34,10 @@ export default function SiteHeader({ dict, lang }) {
   }, [menuActive]);
 
   const switchLanguage = () => {
+    if (langSwitchHref) {
+      router.push(langSwitchHref);
+      return;
+    }
     const newLang = lang === 'ar' ? 'en' : 'ar';
     const newPathname = pathname.replace(`/${lang}`, `/${newLang}`);
     router.push(newPathname || `/${newLang}`);

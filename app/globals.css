@@ -2554,3 +2554,116 @@ html[data-theme='light'] .contact-form-card .form-control:focus {
 }
 
 
+
+/* ── Blog Markdown & WhatsApp CTA ───────────────────── */
+.blog-content-article h3 {
+  color: var(--text);
+  font-size: 1.2rem;
+  line-height: 1.45;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.blog-content-article ul,
+.blog-content-article ol {
+  color: var(--muted);
+  display: grid;
+  gap: 0.65rem;
+  line-height: 1.85;
+  margin: 1rem 0 1.25rem;
+  padding-inline-start: 1.4rem;
+}
+
+.blog-content-article li {
+  color: var(--muted);
+}
+
+.blog-content-article a:not(.btn) {
+  color: var(--gold-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.blog-content-article a:not(.btn):hover {
+  color: var(--gold);
+}
+
+.blog-content-article blockquote {
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  margin: 1.25rem 0;
+  padding: 0.9rem 1.15rem;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.blog-cta-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  margin-top: 2rem;
+}
+
+.blog-whatsapp-cta {
+  align-items: center;
+  background: linear-gradient(135deg, rgba(38, 211, 102, 0.12), rgba(17, 133, 111, 0.08));
+  border: 1px solid rgba(38, 211, 102, 0.3);
+  border-radius: var(--radius-md);
+  display: flex;
+  gap: 1.5rem;
+  justify-content: space-between;
+  margin-top: 1.5rem;
+  padding: 1.75rem 2rem;
+}
+
+.blog-whatsapp-cta-copy h3 {
+  color: var(--text);
+  font-size: 1.2rem;
+  margin: 0 0 0.4rem;
+}
+
+.blog-whatsapp-cta-copy p {
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.blog-whatsapp-btn {
+  background: linear-gradient(135deg, #26d366, #11856f);
+  border-color: transparent;
+  color: #ffffff !important;
+  flex-shrink: 0;
+  gap: 0.6rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.blog-whatsapp-btn:hover {
+  box-shadow: 0 12px 28px rgba(37, 211, 102, 0.28);
+  color: #ffffff !important;
+  transform: translateY(-2px);
+}
+
+html[data-theme='light'] .blog-whatsapp-cta {
+  background: linear-gradient(135deg, rgba(38, 211, 102, 0.1), rgba(17, 133, 111, 0.05));
+  border-color: rgba(17, 133, 111, 0.28);
+}
+
+@media (max-width: 768px) {
+  .blog-whatsapp-cta {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 1.4rem;
+  }
+
+  .blog-whatsapp-btn {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .blog-cta-links .btn {
+    width: 100%;
+  }
+}

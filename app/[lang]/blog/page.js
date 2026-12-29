@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { getLocalizedUrl, getSiteUrl, siteConfig } from '../../../lib/site';
-import SchemaOrg from '../../../components/SchemaOrg';
-import { getBlogPosts } from '../../../lib/content/blog-data';
+import BlogJsonLd from './components/BlogJsonLd';
+import { getBlogPosts } from '../../../lib/blog';
 import SiteHeader from '../components/SiteHeader';
 import SiteFooter from '../components/SiteFooter';
 import { getDictionary } from '../../../dictionaries';
@@ -54,14 +54,13 @@ export default async function BlogIndex({ params }) {
     ? 'مقالات عملية تساعد المقاولين والاستشاريين وأصحاب المشاريع على اختيار أنظمة HPL المناسبة.'
     : 'Practical articles for contractors, consultants, and owners choosing the right HPL systems.';
 
-  const allPosts = getBlogPosts();
-  const posts = allPosts.map(post => ({
+  const posts = getBlogPosts(lang).map((post) => ({
     slug: post.slug,
-    title: post[lang].title,
-    description: post[lang].description,
+    title: post.title,
+    description: post.description,
     image: post.image,
     date: post.date,
-    category: post.category?.[lang] || post.category?.en || '',
+    category: post.category || '',
     readTime: post.readTime,
     featured: post.featured,
   }));
@@ -101,6 +100,7 @@ export default async function BlogIndex({ params }) {
             <p className="section-subtitle">{description}</p>
           </div>
           
+          {featuredPost && (
           <div className="blog-featured-card">
             <div className="blog-featured-grid">
               <div className="blog-card-image">
@@ -126,6 +126,7 @@ export default async function BlogIndex({ params }) {
               </div>
             </div>
           </div>
+          )}
 
           <div className="landing-links-grid blog-post-grid" style={{ maxWidth: '1000px', margin: '2.5rem auto 0', gap: '2.5rem' }}>
             {posts.map((post) => (
@@ -156,8 +157,8 @@ export default async function BlogIndex({ params }) {
       </main>
       <SiteFooter dict={dict} lang={lang} />
 
-      <SchemaOrg schema={blogSchema} />
-      <SchemaOrg schema={breadcrumbSchema} />
+      <BlogJsonLd schema={blogSchema} />
+      <BlogJsonLd schema={breadcrumbSchema} />
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { getSeoPages } from '../lib/seo-pages';
-import { getBlogPosts } from '../lib/content/blog-data';
+import { getBlogPosts, getAvailableBlogLocales } from '../lib/blog';
 
 const BASE_URL = 'https://hplksa.com';
 
@@ -21,8 +21,6 @@ export default function sitemap() {
     }))
   );
 
-  const allBlogPosts = getBlogPosts();
-  
   const blogIndexEntries = ['ar', 'en'].map((lang) => ({
     url: `${BASE_URL}/${lang}/blog`,
     lastModified: now,
@@ -36,19 +34,23 @@ export default function sitemap() {
     },
   }));
 
-  const blogPostEntries = ['ar', 'en'].flatMap((lang) => 
-    allBlogPosts.map((post) => ({
-      url: `${BASE_URL}/${lang}/blog/${post.slug}`,
-      lastModified: post.date,
-      changeFrequency: 'monthly',
-      priority: 0.7,
-      alternates: {
-        languages: {
-          ar: `${BASE_URL}/ar/blog/${post.slug}`,
-          en: `${BASE_URL}/en/blog/${post.slug}`,
+  const blogPostEntries = ['ar', 'en'].flatMap((lang) =>
+    getBlogPosts(lang).map((post) => {
+      const availableLocales = getAvailableBlogLocales(post.slug);
+      const languages = {};
+      for (const loc of availableLocales) {
+        languages[loc] = `${BASE_URL}/${loc}/blog/${post.slug}`;
+      }
+      return {
+        url: `${BASE_URL}/${lang}/blog/${post.slug}`,
+        lastModified: post.updatedAt || post.date,
+        changeFrequency: 'monthly',
+        priority: 0.7,
+        alternates: {
+          languages,
         },
-      },
-    }))
+      };
+    })
   );
 
   const blogEntries = [...blogIndexEntries, ...blogPostEntries];

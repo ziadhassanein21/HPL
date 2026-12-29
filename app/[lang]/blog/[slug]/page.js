@@ -2,59 +2,67 @@ import { notFound } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { getSiteUrl, siteConfig } from '../../../../lib/site';
-import SchemaOrg from '../../../../components/SchemaOrg';
-import { getBlogPosts, getBlogPostBySlug, getRelatedBlogPosts } from '../../../../lib/content/blog-data';
+import BlogJsonLd from '../components/BlogJsonLd';
+import {
+  getAllBlogStaticParams,
+  getAvailableBlogLocales,
+  getBlogPostBySlug,
+  getRelatedBlogPosts,
+} from '../../../../lib/blog';
 import SiteHeader from '../../components/SiteHeader';
 import SiteFooter from '../../components/SiteFooter';
 import { getDictionary } from '../../../../dictionaries';
+import BlogMarkdown from '../components/BlogMarkdown';
+import BlogWhatsAppCta from '../components/BlogWhatsAppCta';
+
+export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  const posts = getBlogPosts();
-  const paths = [];
-  
-  for (const lang of ['ar', 'en']) {
-    for (const post of posts) {
-      paths.push({
-        lang,
-        slug: post.slug,
-      });
-    }
-  }
-  
-  return paths;
+  return getAllBlogStaticParams();
 }
 
 export async function generateMetadata({ params }) {
   const { lang, slug } = await params;
-  const post = getBlogPostBySlug(slug);
+  const post = getBlogPostBySlug(lang, slug);
 
   if (!post) {
     return {};
   }
 
-  const postLang = post[lang];
   const url = `${getSiteUrl()}/${lang}/blog/${post.slug}`;
-  const imageUrl = `${getSiteUrl()}${post.image}`;
+  const imageUrl = `${getSiteUrl()}${post.image || siteConfig.ogImage}`;
+  const availableLocales = getAvailableBlogLocales(post.slug);
+  const languages = {};
+  for (const loc of availableLocales) {
+    languages[loc] = `${getSiteUrl()}/${loc}/blog/${post.slug}`;
+  }
+  languages['x-default'] = availableLocales.includes('ar')
+    ? `${getSiteUrl()}/ar/blog/${post.slug}`
+    : url;
 
   return {
-    title: postLang.title,
-    description: postLang.description,
+    title: post.title,
+    description: post.description,
+    keywords: [post.keyword],
     alternates: {
       canonical: url,
+      languages,
     },
     openGraph: {
-      title: postLang.title,
-      description: postLang.description,
+      title: post.title,
+      description: post.description,
       url,
       siteName: siteConfig.name,
       locale: lang === 'ar' ? 'ar_SA' : 'en_US',
       type: 'article',
-      images: [{ url: imageUrl, width: 1200, height: 630, alt: postLang.title }],
+      publishedTime: post.date,
+      modifiedTime: post.updatedAt || post.date,
+      images: [{ url: imageUrl, width: 1200, height: 630, alt: post.title }],
     },
     twitter: {
       card: 'summary_large_image',
-      title: postLang.title,
-      description: postLang.description,
+      title: post.title,
+      description: post.description,
       images: [imageUrl],
     },
   };
@@ -63,23 +71,29 @@ export async function generateMetadata({ params }) {
 export default async function BlogPost({ params }) {
   const { lang, slug } = await params;
   const dict = await getDictionary(lang);
-  const post = getBlogPostBySlug(slug);
+  const post = getBlogPostBySlug(lang, slug);
 
   if (!post) {
     notFound();
   }
 
-  const postLang = post[lang];
   const url = `${getSiteUrl()}/${lang}/blog/${post.slug}`;
-  const relatedPosts = getRelatedBlogPosts(post.slug, post.relatedSlugs || []).map((item) => ({
+  const availableLocales = getAvailableBlogLocales(post.slug);
+  const targetLang = lang === 'ar' ? 'en' : 'ar';
+  const langSwitchHref = availableLocales.includes(targetLang)
+    ? `/${targetLang}/blog/${post.slug}`
+    : `/${targetLang}/blog`;
+
+  const relatedPosts = getRelatedBlogPosts(lang, post.slug, post.relatedSlugs || []).map((item) => ({
     slug: item.slug,
-    title: item[lang].title,
-    description: item[lang].description,
+    title: item.title,
+    description: item.description,
     image: item.image,
   }));
-  const faqItems = postLang.faq || [];
+  const faqItems = post.faq || [];
   const dateModified = post.updatedAt || post.date;
-  const categoryLabel = post.category?.[lang] || post.category?.en || postLang.category || '';
+  const categoryLabel = post.category || '';
+  const imageUrl = `${getSiteUrl()}${post.image || siteConfig.ogImage}`;
 
   const breadcrumbSchema = {
     '@context': 'https://schema.org',
@@ -87,15 +101,21 @@ export default async function BlogPost({ params }) {
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: lang === 'ar' ? 'الرئيسية' : 'Home', item: `${getSiteUrl()}/${lang}` },
       { '@type': 'ListItem', position: 2, name: lang === 'ar' ? 'المدونة' : 'Blog', item: `${getSiteUrl()}/${lang}/blog` },
-      { '@type': 'ListItem', position: 3, name: postLang.title, item: url },
+      { '@type': 'ListItem', position: 3, name: post.title, item: url },
     ],
   };
 
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: postLang.title,
-    image: `${getSiteUrl()}${post.image}`,
+    headline: post.title,
+    description: post.description,
+    inLanguage: lang,
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': url,
+    },
+    image: imageUrl,
     author: {
       '@type': 'Organization',
       name: siteConfig.name,
@@ -111,22 +131,24 @@ export default async function BlogPost({ params }) {
     datePublished: post.date,
     dateModified,
     articleSection: categoryLabel,
-    keywords: postLang.keywords || [categoryLabel, postLang.title].filter(Boolean),
+    keywords: [post.keyword, categoryLabel, post.title].filter(Boolean),
   };
 
-  const faqSchema = faqItems.length ? {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faqItems.map((item) => ({
-      '@type': 'Question',
-      name: item.q,
-      acceptedAnswer: { '@type': 'Answer', text: item.a },
-    })),
-  } : null;
+  const faqSchema = faqItems.length
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faqItems.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: { '@type': 'Answer', text: item.a },
+        })),
+      }
+    : null;
 
   return (
     <>
-      <SiteHeader dict={dict} lang={lang} />
+      <SiteHeader dict={dict} lang={lang} langSwitchHref={langSwitchHref} />
       <main className="seo-page" style={{ paddingTop: '100px' }}>
         <div className="container">
           <Link href={`/${lang}/blog`} className="seo-back-link">
@@ -135,32 +157,37 @@ export default async function BlogPost({ params }) {
 
           <article className="seo-content-main blog-content-article" style={{ maxWidth: '850px', margin: '0 auto' }}>
             <div className="blog-hero-banner">
-              <Image src={post.image} alt={postLang.title} fill priority sizes="(max-width: 1024px) 100vw, 850px" />
+              <Image src={post.image} alt={post.title} fill priority sizes="(max-width: 1024px) 100vw, 850px" />
               <div className="blog-hero-overlay">
                 <div className="blog-article-meta">
                   <span className="blog-meta-date">
                     {new Date(post.date).toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US', {
                       year: 'numeric',
                       month: 'long',
-                      day: 'numeric'
+                      day: 'numeric',
                     })}
                   </span>
                   <span className="blog-category-chip blog-category-chip-dark">{categoryLabel}</span>
-                  <span className="blog-readtime">{post.readTime} {lang === 'ar' ? 'دقائق قراءة' : 'min read'}</span>
+                  <span className="blog-readtime">
+                    {post.readTime} {lang === 'ar' ? 'دقائق قراءة' : 'min read'}
+                  </span>
                 </div>
-                <h1 className="seo-main-title">{postLang.title}</h1>
-                <p className="blog-article-description">{postLang.description}</p>
+                <h1 className="seo-main-title">{post.title}</h1>
+                <p className="blog-article-description">{post.description}</p>
               </div>
             </div>
 
-            {/* Render dynamic HTML content from blog-data.js */}
-            <div dangerouslySetInnerHTML={{ __html: postLang.html }} />
+            <BlogMarkdown content={post.content} />
+
+            <BlogWhatsAppCta articleTitle={post.title} lang={lang} />
 
             {faqItems.length > 0 && (
               <section className="seo-faq-section blog-faq-wrap">
                 <div className="section-heading">
                   <span className="eyebrow">{lang === 'ar' ? 'أسئلة المقال' : 'Article FAQ'}</span>
-                  <h2 className="section-title">{lang === 'ar' ? 'أسئلة متكررة مرتبطة بهذا المقال' : 'Frequently Asked Questions'}</h2>
+                  <h2 className="section-title">
+                    {lang === 'ar' ? 'أسئلة متكررة مرتبطة بهذا المقال' : 'Frequently Asked Questions'}
+                  </h2>
                 </div>
                 <div className="seo-faq-grid">
                   {faqItems.map((item) => (
@@ -199,9 +226,9 @@ export default async function BlogPost({ params }) {
       </main>
       <SiteFooter dict={dict} lang={lang} />
 
-      <SchemaOrg schema={breadcrumbSchema} />
-      <SchemaOrg schema={articleSchema} />
-      {faqSchema && <SchemaOrg schema={faqSchema} />}
+      <BlogJsonLd schema={breadcrumbSchema} />
+      <BlogJsonLd schema={articleSchema} />
+      {faqSchema && <BlogJsonLd schema={faqSchema} />}
     </>
   );
 }
